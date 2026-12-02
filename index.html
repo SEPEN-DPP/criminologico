@@ -2202,7 +2202,8 @@ const App = {
     if(this.ehHctp() || this.agendaRestrita()){ box.innerHTML=""; return; }
     const geral=this.coc==="_cepen";
     const itens=[];
-    this.data.exames.filter(e=>geral || this.cocIdDoExame(e)===this.coc).forEach(e=>entrevistasDo(e.etapas).forEach(k=>{
+    /* só exames em andamento: o concluído não aceita mais gravação (firestore.rules), e o aviso perde o sentido */
+    this.data.exames.filter(e=>(e.status||"andamento")==="andamento" && (geral || this.cocIdDoExame(e)===this.coc)).forEach(e=>entrevistasDo(e.etapas).forEach(k=>{
       const et=(e.etapas||{})[k]||{};
       if(et.agNome && et.agCiente===false) itens.push({e,k,et});
     }));
@@ -2213,6 +2214,7 @@ const App = {
   },
   agendaCiente(exId, k){
     const ex=this.data.exames.find(x=>x.id===exId); if(!ex) return;
+    if((ex.status||"andamento")!=="andamento"){ this.renderAgendaAvisos(); return; }
     const ets=JSON.parse(JSON.stringify(ex.etapas||{}));
     if(!ets[k]) return;
     ets[k].agCiente=true;
