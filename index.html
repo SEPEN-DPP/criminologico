@@ -275,6 +275,7 @@
       <option value="SR_PSICOLOGIA">SR — Psicólogo(a) de cobertura regional</option>
       <option value="SR_SOCIAL">SR — Assistente Social de cobertura regional</option>
       <option value="HCTP">HCTP — agendamento de avaliação psiquiátrica (estadual)</option>
+      <option value="PSIQUIATRIA">Usuário Psiquiatria — psiquiatra (todos os exames do estado)</option>
       <option value="DPP">DPP — acesso total (central)</option>
     </select>
     <div id="regCampoUnidade" style="margin-top:10px;">
@@ -317,6 +318,7 @@
       <option value="SR_PSICOLOGIA">SR — Psicólogo(a) de cobertura regional</option>
       <option value="SR_SOCIAL">SR — Assistente Social de cobertura regional</option>
       <option value="HCTP">HCTP — agendamento de avaliação psiquiátrica (estadual)</option>
+      <option value="PSIQUIATRIA">Usuário Psiquiatria — psiquiatra (todos os exames do estado)</option>
       <option value="DPP">DPP — acesso total (central)</option>
     </select>
     <div id="compCampoUnidade" style="margin-top:10px;">
@@ -1074,6 +1076,7 @@
             <option value="SR_PSICOLOGIA">SR — Psicólogo(a) de cobertura regional</option>
             <option value="SR_SOCIAL">SR — Assistente Social de cobertura regional</option>
             <option value="HCTP">HCTP — agendamento psiquiátrico</option>
+            <option value="PSIQUIATRIA">Usuário Psiquiatria</option>
             <option value="DPP">DPP</option>
           </select>
         </div>
@@ -1898,7 +1901,7 @@ const App = {
     const btnConfigReset=document.querySelector('nav.tabs button[data-v="config"]'); if(btnConfigReset) btnConfigReset.style.display="";
     const btnNovoReset=document.querySelector('nav.tabs button[data-v="novo"]'); if(btnNovoReset) btnNovoReset.style.display="";
     /* Psicologia/Serviço Social da unidade só preenchem a própria seção — não cadastram exame */
-    if(btnNovoReset && perfil && ["PSICOLOGIA","SOCIAL"].includes(perfil.perfil)) btnNovoReset.style.display="none";
+    if(btnNovoReset && perfil && ["PSICOLOGIA","SOCIAL","PSIQUIATRIA"].includes(perfil.perfil)) btnNovoReset.style.display="none";
     const btnCosReset=document.querySelector('#cfgTabs button[data-c="cos"]'); if(btnCosReset) btnCosReset.style.display="";
 
     /* HCTP: só a aba de agendamentos (solicitações, agendados e calendário) — não acessa exames */
@@ -1921,13 +1924,19 @@ const App = {
     const rowPadrao=document.getElementById("eqGravarPadraoRow");
     if(rowPadrao) rowPadrao.style.display = this.podeGravarEquipePadrao() ? "" : "none";
 
-    if(!perfil || perfil.perfil === "DPP"){
+    /* Psiquiatria: todos os exames do estado (como o DPP no alcance), mas só edita a seção de Psiquiatria
+       e não tem Configurações */
+    if(perfil && perfil.perfil==="PSIQUIATRIA"){
+      const btnCfgPsq=document.querySelector('nav.tabs button[data-v="config"]'); if(btnCfgPsq) btnCfgPsq.style.display="none";
+    }
+    if(!perfil || perfil.perfil === "DPP" || perfil.perfil === "PSIQUIATRIA"){
       this._meuCocId = null;
       this.coc = "_cepen";
       const selDpp=document.getElementById("selCoc");
       selDpp.value = "_cepen";
       selDpp.disabled = false; // pode ter ficado travado por um login anterior de SR/unidade na mesma aba
-      this.renderConfig(); this.renderDash(); this.renderLista();
+      if(!perfil || perfil.perfil === "DPP") this.renderConfig();
+      this.renderDash(); this.renderLista();
       return;
     }
 
@@ -1964,7 +1973,7 @@ const App = {
     if(document.getElementById("v-novo").classList.contains("on") && !this.podeSairDoExame()) return;
     if(this.ehHctp()){ this.tab("hctp"); return; }
     const p=this._meuPerfil;
-    if(!p || p.perfil==="DPP"){ document.getElementById("selCoc").value="_cepen"; this.coc="_cepen"; }
+    if(!p || ["DPP","PSIQUIATRIA"].includes(p.perfil)){ document.getElementById("selCoc").value="_cepen"; this.coc="_cepen"; }
     this.tab("dash");
     this.setCoc(this.coc);
     window.scrollTo({top:0, behavior:"smooth"});
@@ -2042,7 +2051,7 @@ const App = {
     } else {
       (this.data.hctp||[]).filter(h=>h.novidadeParaCentro && (this.coc==="_cepen" || h.coc===this.coc)).forEach(h=>it.push({chave:"hc:"+h.id+":"+h.status+":"+(h.eventos||[]).length,
         txt:`HCTP: ${esc(this.HCTP_STATUS[h.status]||h.status)}${esc(quando(h))} — <b>${esc(h.nome)}</b>`, plano:"HCTP: "+(this.HCTP_STATUS[h.status]||h.status)+quando(h)+" — "+h.nome, acao:`App.abrir('${h.exameId}')`}));
-      if(!this.agendaRestrita()){
+      if(!this.agendaRestrita() && !this.ehPsiquiatria()){
         const geral=this.coc==="_cepen";
         this.data.exames.filter(e=>geral || this.cocIdDoExame(e)===this.coc).forEach(e=>entrevistasDo(e.etapas).forEach(k=>{
           const et=(e.etapas||{})[k]||{};
@@ -2068,7 +2077,7 @@ const App = {
   minhaArea(){ return this.AREA_DO_PERFIL[(this._meuPerfil||{}).perfil]||null; },
   agendaRestrita(){ return ["PSICOLOGIA","SOCIAL"].includes((this._meuPerfil||{}).perfil); },
   podeAgendarEtapa(ex, k){
-    if(this.ehHctp()) return false;
+    if(this.soPsq()) return false;
     if(!this.agendaRestrita()) return true;
     if(this.minhaUnidadeImpedida(ex)) return false;
     const area=(((ex||{}).etapas||{})[k]||{}).area||"";
@@ -2199,7 +2208,7 @@ const App = {
   /* aviso ao Centro: entrevistas agendadas/alteradas/desmarcadas pela psicóloga ou assistente social */
   renderAgendaAvisos(){
     const box=document.getElementById("agendaAvisosBox"); if(!box) return;
-    if(this.ehHctp() || this.agendaRestrita()){ box.innerHTML=""; return; }
+    if(this.soPsq() || this.agendaRestrita()){ box.innerHTML=""; return; }
     const geral=this.coc==="_cepen";
     const itens=[];
     /* só exames em andamento: o concluído não aceita mais gravação (firestore.rules), e o aviso perde o sentido */
@@ -2582,7 +2591,7 @@ const App = {
       .catch(e=>{ alert("Falhou ao salvar: "+e.message); return false; });
   },
   calSalvarAgendamento(){
-    if(this.ehHctp()){ this.avisoSoSecao(); return; }
+    if(this.soPsq()){ this.avisoSoSecao(); return; }
     const exId=document.getElementById("calfExame").value;
     const tipo=document.getElementById("calfTipo").value;
     const exAg=this.data.exames.find(x=>x.id===exId);
@@ -2599,7 +2608,7 @@ const App = {
     this.calGravarEtapa(exServidor, tipo, this.marcaAgenda(Object.assign({ok:false}, atual, f), "agendou"), "Entrevista agendada para "+exServidor.nome+".");
   },
   calSalvarAlteracao(){
-    if(this.ehHctp()){ this.avisoSoSecao(); return; }
+    if(this.soPsq()){ this.avisoSoSecao(); return; }
     const {exId,k}=this.calFormAberto||{};
     const exServidor=this.data.exames.find(x=>x.id===exId); if(!exServidor) return;
     if(!this.podeAgendarEtapa(exServidor, k)){ this.avisoOutraArea(k, exServidor); return; }
@@ -2614,7 +2623,7 @@ const App = {
     this.calGravarEtapa(exServidor, k, this.marcaAgenda(novo, "alterou"), "Entrevista de "+exServidor.nome+" alterada.");
   },
   calDesmarcar(){
-    if(this.ehHctp()){ this.avisoSoSecao(); return; }
+    if(this.soPsq()){ this.avisoSoSecao(); return; }
     const {exId,k}=this.calFormAberto||{};
     const exServidor=this.data.exames.find(x=>x.id===exId); if(!exServidor) return;
     if(!this.podeAgendarEtapa(exServidor, k)){ this.avisoOutraArea(k, exServidor); return; }
@@ -3531,7 +3540,7 @@ Continuar mesmo assim (sem salvar)?`);
     this.atualizarEstadoExame(ex);
     this.renderHctpExame();
     this._arquivoImportado=null; this.renderAnexos();
-    if(this.ehHctp()){ this.novoTab("quesitos"); this.relTab("psq"); } /* HCTP: direto na seção de Psiquiatria */
+    if(this.soPsq()){ this.novoTab("quesitos"); this.relTab("psq"); } /* HCTP e Psiquiatria: direto na seção de Psiquiatria */
     else if(this.souApoio(ex)){ this.novoTab("quesitos"); this.relTab(this.secaoExclusiva()); } /* apoio de outra unidade: direto na própria seção */
     document.getElementById("salvoMsg").textContent="";
     document.getElementById("verifInline").innerHTML="";
@@ -3712,7 +3721,7 @@ Continuar mesmo assim (sem salvar)?`);
      USUARIO/DIR/CPEN editam o resto, menos essas duas. Regionais e DPP editam tudo. */
   secaoExclusiva(){
     const p=(this._meuPerfil||{}).perfil;
-    return p==="PSICOLOGIA" ? "psi" : p==="SOCIAL" ? "soc" : p==="HCTP" ? "psq" : null; /* HCTP: psiquiatra, só nos exames com pedido */
+    return p==="PSICOLOGIA" ? "psi" : p==="SOCIAL" ? "soc" : (p==="HCTP" || p==="PSIQUIATRIA") ? "psq" : null; /* HCTP: psiquiatra, só nos exames com pedido; PSIQUIATRIA: em todos */
   },
   /* chave da equipe examinadora que a conta de Psicologia/Serviço Social preenche (o profissional da área varia
      de exame para exame e a equipe padrão nem sempre corresponde) */
@@ -3833,7 +3842,7 @@ Continuar mesmo assim (sem salvar)?`);
       : `<span class="badge b-warn">falta peticionar</span>`;
   },
   /* Psicologia/Serviço Social da unidade e HCTP não registram (mesma regra do firestore.rules) */
-  podePeticionar(){ return !!this._meuPerfil && !["PSICOLOGIA","SOCIAL","HCTP"].includes(this._meuPerfil.perfil); },
+  podePeticionar(){ return !!this._meuPerfil && !["PSICOLOGIA","SOCIAL","HCTP","PSIQUIATRIA"].includes(this._meuPerfil.perfil); },
   atualizarPeticao(ex){
     const box=document.getElementById("peticaoBox");
     const concl=!!ex && ex.status==="concluido";
@@ -4356,7 +4365,7 @@ Continuar mesmo assim (sem salvar)?`);
      Veem quem vê o exame (menos o HCTP); anexam/removem quem edita o exame (menos Psicologia/Serviço
      Social da unidade e HCTP). Remoção é lógica (o arquivo fica, marcado como removido). Ver firestore.rules. */
   ANEXO_MAX: 10*1024*1024,
-  podeAnexar(){ const p=(this._meuPerfil||{}).perfil; return !!p && !["PSICOLOGIA","SOCIAL","HCTP"].includes(p); },
+  podeAnexar(){ const p=(this._meuPerfil||{}).perfil; return !!p && !["PSICOLOGIA","SOCIAL","HCTP","PSIQUIATRIA"].includes(p); },
   async renderAnexos(){
     const box=document.getElementById("anexosBox"); if(!box) return;
     if(this.ehHctp()){ box.innerHTML=""; return; }
@@ -4444,6 +4453,9 @@ Continuar mesmo assim (sem salvar)?`);
   HCTP_ACAO: {solicitou:"pediu o agendamento", agendou:"agendou", remarcou:"remarcou", recusou:"recusou", cancelou:"cancelou", realizou:"registrou como realizada"},
   HCTP_LOCAL: "HCTP — Hospital de Custódia e Tratamento Psiquiátrico (Florianópolis)",
   ehHctp(){ return (this._meuPerfil||{}).perfil==="HCTP"; },
+  /* psiquiatra com acesso a todos os exames do estado: só a seção de Psiquiatria (não pede nem responde ao HCTP) */
+  ehPsiquiatria(){ return (this._meuPerfil||{}).perfil==="PSIQUIATRIA"; },
+  soPsq(){ return this.ehHctp() || this.ehPsiquiatria(); },
   tsMs(t){ return t && typeof t.toMillis==="function" ? t.toMillis() : (t ? Date.parse(t)||0 : 0); },
   hctpDoExame(exId){
     const l=(this.data.hctp||[]).filter(h=>h.exameId===exId).sort((a,b)=>this.tsMs(b.solicitadoEm)-this.tsMs(a.solicitadoEm));
@@ -4466,7 +4478,7 @@ Continuar mesmo assim (sem salvar)?`);
   /* ---- lado do Centro: quadro no exame ---- */
   renderHctpExame(){
     const box=document.getElementById("hctpExameBox"); if(!box) return;
-    if(this.ehHctp()){ box.innerHTML=""; return; }
+    if(this.soPsq()){ box.innerHTML=""; return; }
     const ex=this.editId && this.data.exames.find(x=>x.id===this.editId);
     const h=ex ? this.hctpDoExame(ex.id) : null;
     const cs=document.getElementById("e_crimeSexual").checked;
@@ -5598,7 +5610,7 @@ const firebaseApp = initializeApp(firebaseConfig);
 const auth = getAuth(firebaseApp);
 const db = getFirestore(firebaseApp);
 
-const PERFIL_LABEL = { USUARIO:"Usuário", PSICOLOGIA:"Usuário Psicologia", SOCIAL:"Usuário Assistente Social", CPEN:"CPEN", DIR:"Diretor(a)", SR:"Superintendente Regional", SR_PSICOLOGIA:"SR — Psicólogo(a) de cobertura regional", SR_SOCIAL:"SR — Assistente Social de cobertura regional", HCTP:"HCTP — agendamento psiquiátrico", DPP:"DPP" };
+const PERFIL_LABEL = { USUARIO:"Usuário", PSICOLOGIA:"Usuário Psicologia", SOCIAL:"Usuário Assistente Social", CPEN:"CPEN", DIR:"Diretor(a)", SR:"Superintendente Regional", SR_PSICOLOGIA:"SR — Psicólogo(a) de cobertura regional", SR_SOCIAL:"SR — Assistente Social de cobertura regional", HCTP:"HCTP — agendamento psiquiátrico", PSIQUIATRIA:"Usuário Psiquiatria", DPP:"DPP" };
 window.PERFIL_LABEL = PERFIL_LABEL; /* usado no registro de autoria do relatório (script clássico) */
 const PERFIS_NIVEL_USUARIO = ["USUARIO","PSICOLOGIA","SOCIAL"];
 /* perfis com alcance de toda a SR (não de uma unidade só) mas sem alçada administrativa —
@@ -5678,6 +5690,7 @@ const AuthUI = {
         SR_PSICOLOGIA: "Contas de cobertura regional só são liberadas diretamente pelo DPP.",
         SR_SOCIAL: "Contas de cobertura regional só são liberadas diretamente pelo DPP.",
         HCTP: "Contas do HCTP (agendamento das avaliações psiquiátricas, todo o estado) só são liberadas diretamente pelo DPP.",
+        PSIQUIATRIA: "Contas de Psiquiatria (todos os exames do estado, só a seção de Psiquiatria) só são liberadas diretamente pelo DPP.",
         DPP: "Contas de acesso total só são liberadas por quem já é DPP.",
       };
       document.getElementById("regAprovacaoNota").textContent = notas[f] || "";
@@ -5705,7 +5718,7 @@ const AuthUI = {
     const email = document.getElementById("regEmail").value.trim();
     const senha = document.getElementById("regSenha").value;
     const matricula = document.getElementById("regMatricula").value.trim();
-    if(!nome || !email || !senha || !matricula || (!["DPP","HCTP"].includes(funcao) && !unidade && !sr)){
+    if(!nome || !email || !senha || !matricula || (!["DPP","HCTP","PSIQUIATRIA"].includes(funcao) && !unidade && !sr)){
       this.erro("authRegistroErro","Preencha todos os campos."); return;
     }
     try{
@@ -5725,7 +5738,7 @@ const AuthUI = {
     const unidade = ([...PERFIS_NIVEL_USUARIO,"CPEN","DIR"].includes(funcao)) ? document.getElementById("compUnidade").value : null;
     const sr = (funcao==="SR"||PERFIS_SR_COBERTURA.includes(funcao)) ? document.getElementById("compSR").value : (unidade ? srDaUnidade(unidade) : null);
     const matricula = document.getElementById("compMatricula").value.trim();
-    if(!nome || !matricula || (!["DPP","HCTP"].includes(funcao) && !unidade && !sr)){
+    if(!nome || !matricula || (!["DPP","HCTP","PSIQUIATRIA"].includes(funcao) && !unidade && !sr)){
       this.erro("authCompletarErro","Preencha todos os campos."); return;
     }
     try{
@@ -6051,7 +6064,9 @@ const UsuariosUI = {
     if(!confirm(`Mudar o nível de acesso de ${u?.nome||"esta conta"} de "${PERFIL_LABEL[anterior]||anterior}" para "${PERFIL_LABEL[perfil]||perfil}"?\n\nIsso muda imediatamente o que essa pessoa pode ver e fazer no sistema.`)){
       selectEl.value = anterior; return;
     }
-    try{ await updateDoc(doc(db,"usuarios",id), { perfil }); this._cache=[]; await this.render(); }
+    /* Psiquiatria é estadual: a conta deixa de ficar presa a uma unidade/regional */
+    const dados = perfil==="PSIQUIATRIA" ? { perfil, unidade:null, sr:null } : { perfil };
+    try{ await updateDoc(doc(db,"usuarios",id), dados); this._cache=[]; await this.render(); }
     catch(e){ alert("Não foi possível alterar: " + (e?.message||e)); selectEl.value = anterior; }
   },
 };
@@ -6220,7 +6235,7 @@ const ExamesFS = {
   subscribe(perfil){
     if(unsubscribeExames){ unsubscribeExames(); unsubscribeExames=null; }
     let q;
-    if(perfil.perfil === "DPP") q = collection(db,"exames");
+    if(perfil.perfil === "DPP" || perfil.perfil === "PSIQUIATRIA") q = collection(db,"exames"); /* Psiquiatria: todos os exames do estado */
     else if(perfil.perfil === "HCTP") q = query(collection(db,"exames"), where("hctpPedido","==", true)); /* só os exames com pedido ao HCTP (seção de Psiquiatria) */
     else if(perfil.perfil === "SR" || PERFIS_SR_COBERTURA.includes(perfil.perfil)) q = query(collection(db,"exames"), where("sr","==", perfil.sr));
     else q = query(collection(db,"exames"), where("unidade","==", perfil.unidade));
@@ -6531,6 +6546,8 @@ let unsubscribeHctp = null;
 const HctpFS = {
   subscribe(perfil){
     this.parar();
+    /* Psiquiatria não participa dos pedidos ao HCTP (nem lê nem grava a coleção) */
+    if(perfil.perfil === "PSIQUIATRIA"){ window.App.data.hctp = []; window.App.aoSincronizarHctp(); return; }
     let q;
     if(perfil.perfil === "DPP" || perfil.perfil === "HCTP") q = collection(db,"hctp");
     else if(perfil.perfil === "SR" || PERFIS_SR_COBERTURA.includes(perfil.perfil)) q = query(collection(db,"hctp"), where("sr","==", perfil.sr));

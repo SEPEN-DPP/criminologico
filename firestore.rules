@@ -36,7 +36,7 @@ service cloud.firestore {
         && request.auth.uid == uid
         && request.resource.data.status == 'PENDENTE'
         && request.resource.data.perfil == null
-        && request.resource.data.perfilSolicitado in ['USUARIO','PSICOLOGIA','SOCIAL','CPEN','DIR','SR','SR_PSICOLOGIA','SR_SOCIAL','HCTP','DPP'];
+        && request.resource.data.perfilSolicitado in ['USUARIO','PSICOLOGIA','SOCIAL','CPEN','DIR','SR','SR_PSICOLOGIA','SR_SOCIAL','HCTP','PSIQUIATRIA','DPP'];
       allow read: if autenticado() && (
         request.auth.uid == uid
         || ehDPP()
@@ -172,6 +172,8 @@ service cloud.firestore {
         || (ehNivelUnidade() && d.unidade == perfilAtual().unidade)
         // HCTP (psiquiatra): so os exames com pedido ao HCTP ativo ou realizado (hctpPedido, ligado pelo Centro)
         || (ativo() && perfilAtual().perfil == 'HCTP' && d.get('hctpPedido', false) == true)
+        // PSIQUIATRIA (psiquiatra estadual, aprovado pelo DPP): todos os exames, so edita a secao de Psiquiatria
+        || (ativo() && perfilAtual().perfil == 'PSIQUIATRIA')
         // apoio: psicologo(a)/assistente social de outra unidade da regional, indicado(a) pela SR/DPP neste exame
         || (ativo() && perfilAtual().perfil in ['PSICOLOGIA','SOCIAL'] && request.auth.uid in d.get('apoioUids', []));
     }
@@ -244,7 +246,8 @@ service cloud.firestore {
     // nem mexem no resto. As demais contas da unidade (USUARIO, DIR, CPEN) gravam o
     // resto do exame, menos essas duas secoes. Perfis regionais da propria SR (SR,
     // SR_PSICOLOGIA, SR_SOCIAL) e o DPP editam tudo. A conta HCTP (psiquiatra) so grava a secao
-    // de Psiquiatria, nos exames com pedido ao HCTP.
+    // de Psiquiatria, nos exames com pedido ao HCTP; a conta PSIQUIATRIA (psiquiatra estadual), so essa
+    // secao em todos os exames.
     function secaoDoPerfil(p) { return p == 'PSICOLOGIA' ? 'psi' : p == 'SOCIAL' ? 'soc' : 'psq'; }
     function mudouEm(n, a, campo) { return n.get(campo, {}).diff(a.get(campo, {})).affectedKeys(); }
     // Versoes das checagens de perfil que recebem o perfil ja lido (eu = perfilAtual()), para
@@ -259,6 +262,7 @@ service cloud.firestore {
         || (eu.status == 'ATIVO' && eu.perfil in ['USUARIO','PSICOLOGIA','SOCIAL','DIR','CPEN']
             && eu.get('unidade', null) != null && eu.get('unidade', null) == d.get('unidade', null))
         || (eu.status == 'ATIVO' && eu.perfil == 'HCTP' && d.get('hctpPedido', false) == true)
+        || (eu.status == 'ATIVO' && eu.perfil == 'PSIQUIATRIA')
         || (eu.status == 'ATIVO' && eu.perfil in ['PSICOLOGIA','SOCIAL'] && request.auth.uid in d.get('apoioUids', []));
     }
     // Entrevistas (etapas ent1/ent2/entConv e as opcionais ent3 e entFam): as contas de Psicologia e Servico Social da unidade
@@ -306,7 +310,7 @@ service cloud.firestore {
       let souApoio = request.auth.uid in a.get('apoioUids', []);
       return regionalOuDPP(a, eu) ? apoioFormatoOk(n)
         : p in ['PSICOLOGIA','SOCIAL'] && mudouEm(n, a, 'impedida').size() > 0 ? (!souApoio && impedimentoOk(n, a, secaoDoPerfil(p)))
-        : p in ['PSICOLOGIA','SOCIAL','HCTP'] ? (
+        : p in ['PSICOLOGIA','SOCIAL','HCTP','PSIQUIATRIA'] ? (
             (!impedidaDe(a, p) || souApoio)
             && n.diff(a).affectedKeys().hasOnly(['rel','relOk','relOkPor','rev','updatedBy','updatedByNome','updatedAt','numCrim','etapas','equipe'])
             && entrevistasOk(n, a, areaDoPerfil(p))
@@ -365,7 +369,7 @@ service cloud.firestore {
     function criacaoPorSecaoOk(n, eu) {
       let p = eu.perfil;
       return regionalOuDPP(n, eu) ? apoioFormatoOk(n)
-        : p in ['PSICOLOGIA','SOCIAL','HCTP'] ? false
+        : p in ['PSICOLOGIA','SOCIAL','HCTP','PSIQUIATRIA'] ? false
         : !('apoio' in n) && !('apoioUids' in n)
           && n.get('rel', {}).get('psi', '') == '' && n.get('rel', {}).get('soc', '') == ''
           && n.get('relOk', {}).get('psi', false) == false && n.get('relOk', {}).get('soc', false) == false;
@@ -423,7 +427,7 @@ service cloud.firestore {
     function hctpCriacaoOk(eu) {
       let n = request.resource.data;
       let ex = get(exameDoc(n.exameId)).data;
-      return !ehHctpConta(eu) && podeVerComo(ex, eu)
+      return !ehHctpConta(eu) && eu.perfil != 'PSIQUIATRIA' && podeVerComo(ex, eu)
         && n.keys().hasOnly(['exameId','nome','ipen','unidade','sr','coc','cocNome','prazo','motivo','obs','status','data','hora',
              'dur','local','resposta','motivoCancelamento','novidadeParaHctp','novidadeParaCentro','solicitadoPor',
              'solicitadoPorNome','solicitadoEm','atualizadoPor','atualizadoPorNome','atualizadoEm','atualizadoLado','eventos'])
@@ -439,7 +443,7 @@ service cloud.firestore {
       let a = resource.data;
       let mudou = n.diff(a).affectedKeys();
       let doHctp = ehHctpConta(eu);
-      let doCentro = !doHctp && podeVerComo(a, eu);
+      let doCentro = !doHctp && eu.perfil != 'PSIQUIATRIA' && podeVerComo(a, eu);
       return mudou.hasOnly(['novidadeParaHctp','novidadeParaCentro'])
         // "Ciente": cada lado so apaga o proprio aviso
         ? ((doHctp && mudou.hasOnly(['novidadeParaHctp']) && n.novidadeParaHctp == false)
@@ -458,7 +462,7 @@ service cloud.firestore {
                 && !mudou.hasAny(['resposta','local','dur']));
     }
     match /hctp/{id} {
-      allow read: if (ativo() && perfilAtual().perfil == 'HCTP') || podeVer(resource.data);
+      allow read: if (ativo() && perfilAtual().perfil == 'HCTP') || (perfilAtual().perfil != 'PSIQUIATRIA' && podeVer(resource.data));
       allow create: if autenticado() && hctpCriacaoOk(perfilAtual());
       allow update: if autenticado() && hctpAtualizacaoOk(perfilAtual());
       allow delete: if false;
@@ -472,7 +476,7 @@ service cloud.firestore {
     function anexoEscrita(examId) {
       let eu = perfilAtual();
       let ex = get(exameDoc(examId)).data;
-      return !(eu.perfil in ['PSICOLOGIA','SOCIAL','HCTP']) && podeVerComo(ex, eu) && ex.get('status', 'andamento') == 'andamento';
+      return !(eu.perfil in ['PSICOLOGIA','SOCIAL','HCTP','PSIQUIATRIA']) && podeVerComo(ex, eu) && ex.get('status', 'andamento') == 'andamento';
     }
     match /exames/{examId} {
       allow read: if podeVer(resource.data)
