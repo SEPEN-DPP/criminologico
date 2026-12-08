@@ -2076,6 +2076,8 @@ const App = {
   EQ_DA_AREA: {psi:"psi", social:"as"},
   minhaArea(){ return this.AREA_DO_PERFIL[(this._meuPerfil||{}).perfil]||null; },
   agendaRestrita(){ return ["PSICOLOGIA","SOCIAL"].includes((this._meuPerfil||{}).perfil); },
+  /* área que a conta pode dar à entrevista: Psicologia/Serviço Social só "Equipe" ou a própria; demais, qualquer */
+  areaPermitida(a){ return !this.agendaRestrita() || (a||"")==="" || a===this.minhaArea(); },
   podeAgendarEtapa(ex, k){
     if(this.soPsq()) return false;
     if(!this.agendaRestrita()) return true;
@@ -2500,7 +2502,8 @@ const App = {
     v = v || {};
     const box=document.getElementById("calfExtra");
     const val=f=>`value="${esc(v[f]||"")}"`;
-    const areaSelect=`<select id="calfArea" ${this.agendaRestrita()?'disabled title="A área da entrevista é definida pelo Centro"':""}>${AREA_OPTS.map(o=>`<option value="${o.v}" ${(v.area||"")===o.v?"selected":""}>${o.t}</option>`).join("")}</select>`;
+    /* Psicologia/Serviço Social: trocam só entre "Equipe (conjunta)" e a própria área */
+    const areaSelect=`<select id="calfArea" ${this.agendaRestrita()?'title="Seu perfil escolhe entre Equipe (conjunta) e a sua área"':""}>${AREA_OPTS.map(o=>`<option value="${o.v}" ${(v.area||"")===o.v?"selected":""} ${this.areaPermitida(o.v)?"":"disabled"}>${o.t}</option>`).join("")}</select>`;
     const modalSelect=`<select id="calfModal">${MODAL_OPTS.map(o=>`<option value="${o.v}" ${(v.modal||"presencial")===o.v?"selected":""}>${o.t}</option>`).join("")}</select>`;
     const linhaAreaModal=`<div class="row c2"><div><label class="f">Área/profissional responsável</label>${areaSelect}</div><div><label class="f">Modalidade</label>${modalSelect.replace(/Modalidade: p/g,"P")}</div></div>`;
     if(ENT_COM_PESSOA.includes(tipo)){
@@ -3405,7 +3408,8 @@ Continuar mesmo assim (sem salvar)?`);
       /* Psicologia/Serviço Social da unidade: grava só a própria seção, sobre a versão do servidor */
       ex.rel={...(exServidor.rel||{}), [sx]:form.rel[sx]};
       ex.relOk={...(exServidor.relOk||{}), [sx]:form.relOk[sx]};
-      /* entrevistas da própria área (ou da Equipe), sem trocar a área; e o(a) profissional da área na equipe */
+      /* entrevistas da própria área (ou da Equipe), podendo trocar a área só entre Equipe e a própria;
+         e o(a) profissional da área na equipe */
       if(this.agendaRestrita()){
         const ets=JSON.parse(JSON.stringify(exServidor.etapas||{}));
         let mudouEt=false;
@@ -3414,7 +3418,7 @@ Continuar mesmo assim (sem salvar)?`);
           /* só os campos que mudaram de fato (modalidade vazia = a do exame; duração "1h" = 60) */
           const antes=ets[k]||{}, tela=form.etapas[k];
           const norm=(f,v)=> f==="modal" ? (v||exServidor.modal||"presencial") : f==="dur" ? (this.calDurMin(v)||"") : f==="ok" ? !!v : (v??"");
-          const mud=Object.keys(tela).filter(f=>f!=="area" && f!=="usar" && String(norm(f,tela[f]))!==String(norm(f,antes[f])));
+          const mud=Object.keys(tela).filter(f=>f!=="usar" && !(f==="area" && !this.areaPermitida(tela[f])) && String(norm(f,tela[f]))!==String(norm(f,antes[f])));
           if(!mud.length) return;
           const novo={...antes}; mud.forEach(f=>{ novo[f]=tela[f]; });
           ets[k]=this.marcaAgenda(novo, antes.data ? (novo.data ? "alterou" : "desmarcou") : "agendou"); mudouEt=true;
@@ -3742,12 +3746,15 @@ Continuar mesmo assim (sem salvar)?`);
     ETAPAS.forEach(e=>{
       const d=document.getElementById("et_"+e.k); if(!d) return;
       const libera = pode && this.podeAgendarEtapa(ex, e.k);
-      d.querySelectorAll("input, select, textarea").forEach(el=>{ el.disabled = !libera || el.dataset.field==="area"; });
+      d.querySelectorAll("input, select, textarea").forEach(el=>{ el.disabled = !libera; });
+      /* área: só entre "Equipe (conjunta)" e a própria área */
+      const selArea=d.querySelector('select[data-field="area"]');
+      if(selArea) [...selArea.options].forEach(o=>{ o.disabled = !this.areaPermitida(o.value); });
       const u=document.getElementById("et_"+e.k+"_usar"); if(u) u.disabled=true;
     });
     if(nota){ nota.style.display=""; nota.innerHTML = !this.agendaRestrita() ? "As datas das entrevistas são marcadas pelo Centro."
       : !pode ? "As entrevistas deste exame não podem ser alteradas pelo seu perfil."
-      : `Preencha aqui (ou pelo <a href="#" onclick="App.tab(\x27cal\x27);return false;"><b>Calendário</b></a>) as entrevistas da sua área ou da Equipe e clique em <b>Salvar</b>. As de outra área ficam travadas; a área de cada entrevista e as entrevistas extras são definidas pelo Centro.`; }
+      : `Preencha aqui (ou pelo <a href="#" onclick="App.tab(\x27cal\x27);return false;"><b>Calendário</b></a>) as entrevistas da sua área ou da Equipe e clique em <b>Salvar</b>. Nelas você pode trocar a área entre Equipe (conjunta) e a sua área. As de outra área ficam travadas; as entrevistas extras são definidas pelo Centro.`; }
   },
   secoesBloqueadas(){
     return ["USUARIO","DIR","CPEN"].includes((this._meuPerfil||{}).perfil) ? ["psi","soc"] : [];

@@ -266,12 +266,12 @@ service cloud.firestore {
         || (eu.status == 'ATIVO' && eu.perfil in ['PSICOLOGIA','SOCIAL'] && request.auth.uid in d.get('apoioUids', []));
     }
     // Entrevistas (etapas ent1/ent2/entConv e as opcionais ent3 e entFam): as contas de Psicologia e Servico Social da unidade
-    // agendam, alteram e desmarcam so as da propria area ou da Equipe (area vazia), sem trocar a area.
-    // O HCTP nao mexe em entrevistas.
+    // agendam, alteram e desmarcam so as da propria area ou da Equipe (area vazia); a area so pode
+    // trocar entre a Equipe e a propria area (nunca para a outra area). O HCTP nao mexe em entrevistas.
     function areaDoPerfil(p) { return p == 'PSICOLOGIA' ? 'psi' : p == 'SOCIAL' ? 'social' : 'nenhuma'; }
     function entrevistaOk(n, a, k, area) {
-      let antes = a.get('etapas', {}).get(k, {}).get('area', '');
-      return n.get('etapas', {}).get(k, {}).get('area', '') == antes && antes in [area, ''];
+      return a.get('etapas', {}).get(k, {}).get('area', '') in [area, '']
+        && n.get('etapas', {}).get(k, {}).get('area', '') in [area, ''];
     }
     function entrevistasOk(n, a, area) {
       let m = mudouEm(n, a, 'etapas');
