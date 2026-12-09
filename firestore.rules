@@ -62,16 +62,27 @@ service cloud.firestore {
         && resource.data.sr == perfilAtual().sr;
       // DIR/CPEN aprova pendente de USUARIO/PSICOLOGIA/SOCIAL da propria
       // unidade, e suspende/exclui qualquer um dos tres ja ativo na unidade.
+      // CPEN tambem aprova/recusa pendente de DIR e CPEN da propria unidade
+      // (pedido da Leila em 2026-12-09); depois de ativos, esses continuam
+      // sendo excluidos so pela SR/DPP.
       allow update: if ehDirOuCpen()
         && resource.data.status == 'PENDENTE'
         && resource.data.unidade == perfilAtual().unidade
-        && resource.data.perfilSolicitado in ['USUARIO','PSICOLOGIA','SOCIAL']
+        && (resource.data.perfilSolicitado in ['USUARIO','PSICOLOGIA','SOCIAL']
+            || (perfilAtual().perfil == 'CPEN' && resource.data.perfilSolicitado in ['DIR','CPEN']))
         && request.resource.data.perfil == resource.data.perfilSolicitado
         && request.resource.data.status == 'ATIVO'
         && request.resource.data.unidade == perfilAtual().unidade;
       allow delete: if ehDirOuCpen()
         && resource.data.perfil in ['USUARIO','PSICOLOGIA','SOCIAL']
         && resource.data.unidade == perfilAtual().unidade;
+      // Recusar pedido pendente (ainda sem perfil) da propria unidade — antes
+      // o "Recusar" do DIR/CPEN era negado, porque a regra acima exige perfil.
+      allow delete: if ehDirOuCpen()
+        && resource.data.status == 'PENDENTE'
+        && resource.data.unidade == perfilAtual().unidade
+        && (resource.data.perfilSolicitado in ['USUARIO','PSICOLOGIA','SOCIAL']
+            || (perfilAtual().perfil == 'CPEN' && resource.data.perfilSolicitado in ['DIR','CPEN']));
       // A propria conta ATIVA so mexe na matricula (liga a conta a equipe
       // examinadora dos exames), em "conta institucional sem matricula" e no
       // marco dos avisos de exames novos — nunca em perfil, status, unidade ou SR.

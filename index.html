@@ -5659,7 +5659,9 @@ function podeAprovar(u){
   const meu = meuPerfilDoc?.perfil;
   if(meu==="DPP") return true;
   if(meu==="SR") return [...PERFIS_NIVEL_USUARIO,"CPEN","DIR"].includes(u.perfilSolicitado) && u.sr===meuPerfilDoc.sr;
-  if(meu==="DIR"||meu==="CPEN") return PERFIS_NIVEL_USUARIO.includes(u.perfilSolicitado) && u.unidade===meuPerfilDoc.unidade;
+  /* CPEN também aprova pedidos de DIR e de CPEN da própria unidade */
+  if(meu==="CPEN") return [...PERFIS_NIVEL_USUARIO,"CPEN","DIR"].includes(u.perfilSolicitado) && u.unidade===meuPerfilDoc.unidade;
+  if(meu==="DIR") return PERFIS_NIVEL_USUARIO.includes(u.perfilSolicitado) && u.unidade===meuPerfilDoc.unidade;
   return false;
 }
 
@@ -5691,8 +5693,8 @@ const AuthUI = {
         USUARIO: "O cadastro fica pendente até análise/aprovação pelo responsável.",
         PSICOLOGIA: "O cadastro fica pendente até análise/aprovação pelo responsável.",
         SOCIAL: "O cadastro fica pendente até análise/aprovação pelo responsável.",
-        CPEN: "O cadastro fica pendente até ser aprovado pela Superintendência Regional ou pelo DPP.",
-        DIR: "O cadastro fica pendente até ser aprovado pela Superintendência Regional ou pelo DPP.",
+        CPEN: "O cadastro fica pendente até ser aprovado pela CPEN da unidade, pela Superintendência Regional ou pelo DPP.",
+        DIR: "O cadastro fica pendente até ser aprovado pela CPEN da unidade, pela Superintendência Regional ou pelo DPP.",
         SR: "Contas de Superintendência só são liberadas diretamente pelo DPP.",
         SR_PSICOLOGIA: "Contas de cobertura regional só são liberadas diretamente pelo DPP.",
         SR_SOCIAL: "Contas de cobertura regional só são liberadas diretamente pelo DPP.",
