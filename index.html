@@ -1336,7 +1336,8 @@ const MODELO_OPCOES = {
   execPenal:[{t:"Com saídas temporárias",k:"execPenal"},{t:"Sem direito à saída temporária",k:"execPenalSemSaida"}],
   ativLab:[{t:"Inserido em atividade laboral",k:"ativLab"},{t:"Sem vaga na unidade",k:"ativLabSemVaga"}],
   ensino:[{t:"Inserido em atividade educacional",k:"ensino"},{t:"Sem oferta na unidade",k:"ensinoSemOferta"}],
-  sin:[{t:"Texto do modelo",k:"sin"}]
+  sin:[{t:"Texto do modelo",k:"sin"}],
+  psq:[{t:"Texto do modelo",k:"psq"}], psi:[{t:"Texto do modelo",k:"psi"}], soc:[{t:"Texto do modelo",k:"soc"}]
 };
 
 /* termos vedados — art. 10, incisos I a V (o inciso VI, sobre uso de IA generativa/tecnologia preditiva, é uma declaração e não é detectável por varredura de texto) */
@@ -2742,19 +2743,23 @@ const App = {
     const sel=document.getElementById("e_unid");
     const wrap=document.getElementById("e_unidOutraWrap");
     const outra=document.getElementById("e_unidOutra");
-    if(!txt){ sel.value=""; wrap.style.display="none"; outra.value=""; return; }
+    if(!txt){ sel.value=""; wrap.style.display="none"; outra.value=""; this._unidDaEquipe=""; return; }
     const lista=[...sel.options].map(o=>o.value).filter(v=>v && v!=="_outra");
     const exato=lista.find(u=>u.toLowerCase()===txt.toLowerCase());
     const parcial=!exato ? lista.find(u=>u.toLowerCase().includes(txt.toLowerCase())||txt.toLowerCase().includes(u.toLowerCase())) : null;
     if(exato){ sel.value=exato; wrap.style.display="none"; outra.value=""; }
     else if(parcial){ sel.value=parcial; wrap.style.display="none"; outra.value=""; }
     else { sel.value="_outra"; wrap.style.display="block"; outra.value=txt; }
+    this._unidDaEquipe=this.getUnidadeValor();
     this.renderUnidInfo();
   },
   unidChange(){
     document.getElementById("e_unidOutraWrap").style.display =
       document.getElementById("e_unid").value==="_outra" ? "block" : "none";
     this.renderUnidInfo();
+    const ant=this._unidDaEquipe, nova=this.getUnidadeValor();
+    if(nova) this._unidDaEquipe=nova;
+    this.trocarEquipePelaUnidade(ant, nova);
     this.preencherEquipePadrao();
     this.renderSelectsQuadro();
     this.renderEqBanner();
@@ -2787,6 +2792,36 @@ const App = {
     const diretorUnid=norm((UNIDADES_INFO[unid]||{}).diretor);
     if(diretorUnid && antiga.direcao && norm(this.separarMatricula(antiga.direcao, antiga.direcaoMat).nome)===diretorUnid) return antiga;
     return {};
+  },
+  /* o avaliado mudou de unidade no meio do exame: oferece trocar a equipe examinadora pela equipe
+     padrão da nova unidade. Quem já concluiu a própria seção fica (a conclusão é dele); o coordenador
+     só muda se a nova unidade tiver um gravado. Vale depois de Salvar */
+  trocarEquipePelaUnidade(ant, nova){
+    if(!ant || !nova || ant===nova) return;
+    if((document.getElementById("q_direcao")||{}).disabled) return; /* perfil sem acesso à equipe */
+    const atual=this.lerEquipeCampos();
+    if(!this.EQ_KEYS.some(k=>atual[k])) return; /* equipe vazia: o preenchimento normal resolve */
+    const eqp=this.equipeDaUnidade(nova);
+    if(!this.EQ_KEYS.some(k=>eqp[k])){
+      alert("A unidade "+nova+" ainda não tem equipe padrão gravada.\n\nA equipe examinadora continua com os nomes da unidade anterior: confira e troque na aba \"Equipe examinadora\".");
+      return;
+    }
+    const ok=this.lerRelOk();
+    const concluidos=new Set(Object.keys(this.SECAO_EQ).filter(s=>ok[s]).map(s=>this.SECAO_EQ[s]));
+    const trocas=[], mantidos=[];
+    this.EQ_KEYS.forEach(k=>{
+      const novo = eqp[k] ? this.separarMatricula(eqp[k], eqp[k+"Mat"]) : (k==="coord" ? null : {nome:"", mat:""});
+      if(!novo || (novo.nome===atual[k] && novo.mat===atual[k+"Mat"])) return;
+      const rot=this.FUNCAO_EQ[k]||k;
+      if(concluidos.has(k)){ if(atual[k]) mantidos.push(rot+": "+atual[k]); return; }
+      trocas.push({k, novo, txt: rot+": "+(atual[k]||"(vazio)")+" → "+(novo.nome||"(vazio)")});
+    });
+    if(!trocas.length) return;
+    if(!confirm("O avaliado mudou de unidade ("+ant+" → "+nova+").\n\nTrocar a equipe examinadora pela equipe padrão da nova unidade?\n\n"+trocas.map(t=>"• "+t.txt).join("\n")+
+      (mantidos.length ? "\n\nFicam (seção já concluída):\n"+mantidos.map(t=>"• "+t).join("\n") : "")+
+      "\n\nA troca só vale depois de clicar em Salvar.")) return;
+    trocas.forEach(t=>this.setEquipeCampo(t.k, t.novo.nome, t.novo.mat));
+    this.syncRespNomes();
   },
   /* puxa a equipe padrão da unidade para cada campo da equipe que estiver vazio
      (nome e matrícula), inclusive em exame já salvo */
@@ -3519,9 +3554,8 @@ Continuar mesmo assim (sem salvar)?`);
     this.aplicarRelOk(ex.relOk, ex.relOkPor);
     this.relTab("coord"); this.novoTab("ident"); this.syncRespNomes();
     this.preencherEquipePadrao();
-    r_met.value=ex.rel?.met||TEXTO_MODELO.met; r_direcao.value=ex.rel?.direcao||TEXTO_MODELO.direcao; r_chefiaSeg.value=ex.rel?.chefiaSeg||TEXTO_MODELO.chefiaSeg;
-    r_execPenal.value=ex.rel?.execPenal||TEXTO_MODELO.execPenal; r_ativLab.value=ex.rel?.ativLab||TEXTO_MODELO.ativLab; r_ensino.value=ex.rel?.ensino||TEXTO_MODELO.ensino;
-    r_soc.value=ex.rel?.soc||TEXTO_MODELO.soc; r_psi.value=ex.rel?.psi||TEXTO_MODELO.psi; r_psq.value=ex.rel?.psq||TEXTO_MODELO.psq;
+    /* campo nunca gravado recebe o texto-modelo; campo apagado de propósito (gravado vazio) continua vazio */
+    this.CAMPOS_COM_MODELO.forEach(f=>{ document.getElementById("r_"+f).value = ex.rel?.[f] ?? TEXTO_MODELO[f]; });
     r_sin.value=ex.rel?.sin||""; r_diverg.value=ex.rel?.diverg||""; r_limit.value=ex.rel?.limit||"";
     /* exames cadastrados antes de 15/10/2026 trazem o texto-modelo antigo da Metodologia ("parecer final"):
        troca só a frase intacta do modelo, só em exame em andamento; vai junto no próximo salvamento (com histórico) */
@@ -3596,7 +3630,10 @@ Continuar mesmo assim (sem salvar)?`);
     const igual=(x,y)=>jsonEstavel(x===undefined?null:x)===jsonEstavel(y===undefined?null:y);
     const vazio=v=>v==null||v===""||v===false||(Array.isArray(v)&&!v.length)||(typeof v==="object"&&!Array.isArray(v)&&!Object.keys(v).length);
     const reg=(campo,antes,depois)=>{
-      if(vazio(antes)&&vazio(depois)) return;
+      /* texto-modelo que aparecia na tela (não gravado) e foi apagado de propósito: é alteração */
+      const sub=campo.split("."), modeloApagado = sub[0]==="rel" && antes==null && depois==="" && this.CAMPOS_COM_MODELO.includes(sub[1]);
+      if(modeloApagado) antes="[texto-modelo padrão, ainda não gravado]";
+      else if(vazio(antes)&&vazio(depois)) return;
       alteracoes.push({campo, rotulo:this.rotuloCampo(campo), antes:antes===undefined?null:antes, depois:depois===undefined?null:depois});
       const g=campo.split(".")[0];
       secoes.add(this.GRUPO_SUB[g] ? (g==="rel"||g==="relOk"||g==="sup" ? "Relatório — "+(this.ROTULO_SUB[campo.split(".")[1]]||campo.split(".")[1]) : this.GRUPO_SUB[g]) : "Identificação");
@@ -3613,6 +3650,8 @@ Continuar mesmo assim (sem salvar)?`);
   },
   /* texto de cada seção do relatório (Metodologia = met; Síntese = texto + divergências + limitações) */
   SECAO_TEXTOS: {coord:["met"], sin:["sin","diverg","limit"]},
+  /* campos do relatório que, sem nada gravado, abrem com o texto-modelo */
+  CAMPOS_COM_MODELO: ["met","direcao","chefiaSeg","execPenal","ativLab","ensino","psq","psi","soc"],
   textosDaSecao(k){ return this.SECAO_TEXTOS[k]||[k]; },
   /* seção concluída não muda de texto sem nova conclusão (a regra do Firestore recusa):
      - "" e campo ausente contam como iguais (não é alteração);
@@ -3626,7 +3665,9 @@ Continuar mesmo assim (sem salvar)?`);
       const campos=this.textosDaSecao(k);
       let mudou=false;
       campos.forEach(f=>{
-        if((ex.rel[f]||"")===(rel0[f]||"") || (ex.sup||{})[k]){ if(f in rel0) ex.rel[f]=rel0[f]; else delete ex.rel[f]; }
+        /* campo com texto-modelo ainda não gravado aparece com o modelo: se chega vazio, foi apagado de propósito */
+        const apagado = ex.rel[f]==="" && !(f in rel0) && this.CAMPOS_COM_MODELO.includes(f);
+        if(!apagado && ((ex.rel[f]||"")===(rel0[f]||"") || (ex.sup||{})[k])){ if(f in rel0) ex.rel[f]=rel0[f]; else delete ex.rel[f]; }
         else mudou=true;
       });
       if(mudou && ok0[k] && ex.relOk[k] && !(ex.id===this.editId && base===this._base && this._relOkRemarcadas.has(k))){
@@ -3770,7 +3811,7 @@ Continuar mesmo assim (sem salvar)?`);
         if((el.id!=="r_"+sx && el.id!=="relok_"+sx) || this.minhaUnidadeImpedida(this.editId && this.data.exames.find(x=>x.id===this.editId))) el.disabled=true;
       });
       const livres=/relTab|novoTab|salvar|imprimir\(|Historico|fecharAviso|avisarEquipe|toggleEditarPreview|irParaEtapas|copiarAviso|baixarAnexo|Impedimento/;
-      document.querySelectorAll("#v-novo button").forEach(b=>{ if(!livres.test(b.getAttribute("onclick")||"")) b.disabled=true; });
+      document.querySelectorAll("#v-novo button").forEach(b=>{ if(!livres.test(b.getAttribute("onclick")||"") && b.dataset.modelo!==sx) b.disabled=true; });
       /* Psicologia/Serviço Social: também o(a) profissional da própria área na equipe examinadora */
       const eqk=this.equipeDaSecao();
       if(eqk && this.podeEditarComoSecao()) ["q_"+eqk,"q_"+eqk+"_mat","q_"+eqk+"_quadro"].forEach(id=>{ const el=document.getElementById(id); if(el) el.disabled=false; });
@@ -5269,7 +5310,8 @@ Continuar mesmo assim (sem salvar)?`);
     let n=0;
     const nDirecao=incluiDirecao?++n:0, nChefiaSeg=incluiChefiaSeg?++n:0, nExecPenal=incluiExecPenal?++n:0;
     const nAtivLab=incluiAtivLab?++n:0, nEnsino=incluiEnsino?++n:0;
-    const nPsq=incluiPsq?++n:0, nPsi=++n, nSoc=++n, nParecer=++n;
+    const incluiPsi=!!r_psi.value.trim(), incluiSoc=!!r_soc.value.trim(); /* sem texto, a seção não sai (como a Psiquiatria) */
+    const nPsq=incluiPsq?++n:0, nPsi=incluiPsi?++n:0, nSoc=incluiSoc?++n:0, nParecer=++n;
 
     const pgDirecao=incluiDirecao?`<h3>${nDirecao} — Direção</h3>${paras(r_direcao.value)}`:"";
     const pgChefiaSeg=incluiChefiaSeg?`<h3>${nChefiaSeg} — Chefia de Segurança</h3>${paras(r_chefiaSeg.value)}`:"";
@@ -5277,8 +5319,8 @@ Continuar mesmo assim (sem salvar)?`);
     const pgAtivLab=incluiAtivLab?`<h3>${nAtivLab} — Atividades Laborais</h3>${paras(r_ativLab.value)}`:"";
     const pgEnsino=incluiEnsino?`<h3>${nEnsino} — Ensino e Promoção Social</h3>${paras(r_ensino.value)}`:"";
     const pgPsq=incluiPsq?(semPsq?`<h3>${nPsq} — Psiquiatria</h3><p><i>Observação:</i> exame realizado sem psiquiatra na equipe, nos termos do art. 5º, §5º, da Portaria; ausência registrada expressamente, sem prejuízo da validade do exame.</p>`:`<h3>${nPsq} — Psiquiatria</h3>${paras(r_psq.value)}`):"";
-    const pgPsi=`<h3>${nPsi} — Psicologia</h3>${paras(r_psi.value)}`;
-    const pgSoc=`<h3>${nSoc} — Serviço Social</h3>${paras(r_soc.value)}`;
+    const pgPsi=incluiPsi?`<h3>${nPsi} — Psicologia</h3>${paras(r_psi.value)}`:"";
+    const pgSoc=incluiSoc?`<h3>${nSoc} — Serviço Social</h3>${paras(r_soc.value)}`:"";
 
     const pgSintese=`
       <h3>${nParecer} — Síntese do Relatório Técnico-Interdisciplinar</h3>${paras(r_sin.value)}
@@ -5307,7 +5349,8 @@ Continuar mesmo assim (sem salvar)?`);
   blocoAutoriaHTML(){
     const ex=this.editId && this.data.exames.find(x=>x.id===this.editId);
     const ok=this.lerRelOk(), sup=this.lerSuprimir(), por=(ex&&ex.relOkPor)||{}, eqForm=this.lerEquipeCampos();
-    const itens=this.REL_OK_KEYS.filter(k=>ok[k] && !sup[k] && por[k] && !por[k].desmarcado).map(k=>{
+    const semTexto=k=>(k==="psi"||k==="soc") && !document.getElementById("r_"+k).value.trim(); /* seção que não sai no relatório */
+    const itens=this.REL_OK_KEYS.filter(k=>ok[k] && !sup[k] && !semTexto(k) && por[k] && !por[k].desmarcado).map(k=>{
       const p=por[k], kEq=this.SECAO_EQ[k];
       const membro=this.separarMatricula(eqForm[kEq], eqForm[kEq+"Mat"]);
       /* conclusões registradas antes de 15/10/2026 não guardaram a matrícula: compara pelo nome */
@@ -5547,7 +5590,7 @@ document.addEventListener("input", e=>App.aoDigitarNoRelatorio(e));
     barra.innerHTML=`<span class="muted" style="font-size:12px;">${opcoes.length>1?"Texto do modelo padrão:":""}</span>`;
     opcoes.forEach(o=>{
       const b=document.createElement("button");
-      b.type="button"; b.className="btn sm ghost";
+      b.type="button"; b.className="btn sm ghost"; b.dataset.modelo=campo;
       b.textContent=opcoes.length>1?o.t:"Preencher com o texto do modelo padrão";
       b.onclick=()=>{
         if(ta.disabled || ta.readOnly) return;
