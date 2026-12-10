@@ -2054,7 +2054,8 @@ const App = {
         txt:`HCTP: ${esc(this.HCTP_STATUS[h.status]||h.status)}${esc(quando(h))} — <b>${esc(h.nome)}</b>`, plano:"HCTP: "+(this.HCTP_STATUS[h.status]||h.status)+quando(h)+" — "+h.nome, acao:`App.abrir('${h.exameId}')`}));
       if(!this.agendaRestrita() && !this.ehPsiquiatria()){
         const geral=this.coc==="_cepen";
-        this.data.exames.filter(e=>geral || this.cocIdDoExame(e)===this.coc).forEach(e=>entrevistasDo(e.etapas).forEach(k=>{
+        /* só exames em andamento, como no Painel: no concluído o "Ciente" não grava e o aviso não sairia nunca */
+        this.data.exames.filter(e=>(e.status||"andamento")==="andamento" && (geral || this.cocIdDoExame(e)===this.coc)).forEach(e=>entrevistasDo(e.etapas).forEach(k=>{
           const et=(e.etapas||{})[k]||{};
           if(et.agNome && et.agCiente===false) it.push({chave:"ag:"+e.id+":"+k+":"+(et.agEm||""),
             txt:`${esc(et.agNome)} ${esc(et.agAcao||"agendou")} a ${this.CAL_TIPOS[k].toLowerCase()} — <b>${esc(e.nome)}</b>`, plano:et.agNome+" "+(et.agAcao||"agendou")+" a "+this.CAL_TIPOS[k].toLowerCase()+" — "+e.nome, acao:`App.abrir('${e.id}')`});
