@@ -669,6 +669,7 @@
         <select id="e_faltaNaoReab" onchange="App.triagem()">
           <option value="">Não verificado</option>
           <option value="nao">Não — bom comportamento há 12+ meses</option>
+          <option value="reab">Falta reabilitada há menos de 12 meses</option>
           <option value="sim">Sim — falta não reabilitada</option>
         </select>
       </div>
@@ -3029,6 +3030,7 @@ const App = {
     const anterior=document.getElementById("e_exameAnterior").value;
     const avisos=[];
     if(falta==="sim") avisos.push('Falta disciplinar não reabilitada indicada — alguns juízos dispensam o exame nesse caso, por ausência do requisito subjetivo (art. 83, III, "a", CP). Confirme a prática do juízo antes de dispensar.');
+    if(falta==="reab") avisos.push('Falta disciplinar já reabilitada, mas ainda sem 12 meses de bom comportamento — alguns juízos podem entender que o requisito subjetivo (art. 83, III, CP) ainda não foi atendido. Confirme a prática do juízo antes de dispensar.');
     if(anterior==="sim") avisos.push("Exame recente para etapa anterior sem fatos novos indicado — alguns juízos dispensam reexame nesse caso. Confirme a prática do juízo antes de dispensar.");
     if(!avisos.length) return "";
     return `<div class="orient warn" style="margin-top:10px;"><b>Possível dispensa do exame (confirmar com o juízo do processo):</b><ul>${avisos.map(a=>`<li>${a}</li>`).join("")}</ul></div>`;
