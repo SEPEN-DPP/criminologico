@@ -114,6 +114,7 @@
   .cal-evt.atrasada{background:var(--critbg); border-left-color:var(--crit);}
   .cal-evt.area-psi{border-right:3px solid #3B6FA0;}
   .cal-evt.area-social{border-right:3px solid #8B5FBF;}
+  .cal-evt.area-psq{border-right:3px solid #2E7D5B;}
   .cal-evt.nao{background:#F1F1F1; border-left-color:var(--steel); color:var(--mut); text-decoration:line-through;}
 
   .sgpe-drop.over{background:#E3F1E9 !important; border-color:var(--navy) !important; outline:2px dashed var(--navy); outline-offset:-6px;}
@@ -505,6 +506,7 @@
       <button class="btn sm" data-area="" type="button" onclick="App.calFiltroAreaSet('')">Todas as áreas</button>
       <button class="btn sm ghost" data-area="psi" type="button" onclick="App.calFiltroAreaSet('psi')">Psicologia</button>
       <button class="btn sm ghost" data-area="social" type="button" onclick="App.calFiltroAreaSet('social')">Serviço Social</button>
+      <button class="btn sm ghost" data-area="psq" type="button" onclick="App.calFiltroAreaSet('psq')">Psiquiatria</button>
     </div>
     <div class="row c2" style="margin-bottom:14px; max-width:360px;" id="calFiltroUnidadeBox">
       <div><label class="f">Unidade prisional (dentro deste centro)</label>
@@ -1280,8 +1282,8 @@ function entrevistasDo(etapas){ etapas=etapas||{}; return ENT_KEYS.filter(k=>!EN
 /* entrevistas com outra pessoa (não o avaliado): têm nome e vínculo em vez de local e profissionais */
 const ENT_COM_PESSOA = ["entConv","entFam"];
 /* área/profissional responsável pela entrevista — usada para filtrar o calendário por Psicologia/Serviço Social */
-const AREA_OPTS = [{v:"",t:"Equipe (conjunta)"},{v:"psi",t:"Psicologia"},{v:"social",t:"Serviço Social"}];
-const AREA_LABEL = {"":"Equipe", psi:"Psicologia", social:"Serviço Social"};
+const AREA_OPTS = [{v:"",t:"Equipe (conjunta)"},{v:"psi",t:"Psicologia"},{v:"social",t:"Serviço Social"},{v:"psq",t:"Psiquiatria"}];
+const AREA_LABEL = {"":"Equipe", psi:"Psicologia", social:"Serviço Social", psq:"Psiquiatria"};
 /* modalidade de cada entrevista — em exames antigos, sem modalidade na entrevista, vale a do exame (campo e_modal) */
 const MODAL_OPTS = [{v:"presencial",t:"Modalidade: presencial"},{v:"video",t:"Modalidade: por videoconferência"}];
 /* entrevista que não aconteceu (faltou, recusou, não compareceu etc.): sai das pendências e libera o horário */
@@ -2140,7 +2142,7 @@ const App = {
     const cont=a=>itens.filter(i=>i.area===a).length;
     box.innerHTML = area
       ? `<div class="orient warn" style="margin-bottom:12px;"><b>Entrevistas a agendar: ${itens.length}</b> — ${this.agendaRestrita()?"da sua área (ou da Equipe) nos exames da unidade; quem agendar primeiro tira da lista de todas":"exames em que você está na equipe examinadora"}; o prazo mais curto primeiro.<div style="overflow-x:auto; margin-top:8px;">${tabela}</div></div>`
-      : `<details style="margin-bottom:12px;"><summary style="cursor:pointer;"><b>Entrevistas a agendar: ${itens.length}</b> <span class="muted">— Psicologia ${cont("psi")} · Serviço Social ${cont("social")} · Equipe ${cont("")}</span></summary>
+      : `<details style="margin-bottom:12px;"><summary style="cursor:pointer;"><b>Entrevistas a agendar: ${itens.length}</b> <span class="muted">— Psicologia ${cont("psi")} · Serviço Social ${cont("social")}${cont("psq")?` · Psiquiatria ${cont("psq")}`:""} · Equipe ${cont("")}</span></summary>
         <div class="btnrow" style="margin:8px 0 0;"><button class="btn sm" type="button" onclick="App.avisarPendenciasEmail()">✉ Avisar por e-mail as psicólogas e assistentes sociais</button></div>
         <div style="overflow-x:auto; margin-top:8px;">${tabela}</div></details>`;
   },
@@ -2148,7 +2150,7 @@ const App = {
      entrevista de Psicologia → psicólogos(as); de Serviço Social → assistentes sociais; da Equipe → os dois.
      Destinatários pelos "contatos" (contas ativas com matrícula cadastrada, da própria unidade). */
   async avisarPendenciasEmail(){
-    const itens=this.calPendencias().itens.filter(i=>!i.sr);
+    const itens=this.calPendencias().itens.filter(i=>!i.sr && i.area!=="psq"); /* Psiquiatria: não há psiquiatra da unidade a avisar */
     if(!itens.length){ alert("Nenhuma entrevista a agendar pela equipe da unidade."); return; }
     const perfisDa={psi:["PSICOLOGIA"], social:["SOCIAL"], "":["PSICOLOGIA","SOCIAL"]};
     const texto=["Prezados(as),","","Há entrevistas de exame criminológico ainda sem data. Qualquer psicólogo(a) ou assistente social da unidade, da área indicada, pode agendar pelo Calendário do sistema — quem agendar primeiro tira a entrevista da lista de todos. Em caso de impedimento, use \"Impedida — pedir à SR\".","",
@@ -2173,7 +2175,7 @@ const App = {
       .then(ok=>{ if(ok && confirm("Avisar por e-mail os profissionais de cobertura regional da Superintendência?")) this.avisarSREmail(ex, k, et.area||"", motivo.trim()); });
   },
   async avisarSREmail(ex, k, area, motivo){
-    const perfis={psi:["SR_PSICOLOGIA"], social:["SR_SOCIAL"], "":["SR_PSICOLOGIA","SR_SOCIAL"]}[area];
+    const perfis={psi:["SR_PSICOLOGIA"], social:["SR_SOCIAL"], "":["SR_PSICOLOGIA","SR_SOCIAL"]}[area]||[];
     const lim=this.prazoLimite(ex);
     await this.abrirEmailModal("Pedido de agendamento à Superintendência", c=>perfis.includes(c.perfil) && c.sr===ex.sr,
       "Agendamento pela Superintendência — "+ex.nome+(ex.mat?" (IPEN "+ex.mat+")":""),
@@ -4939,7 +4941,7 @@ Continuar mesmo assim (sem salvar)?`);
        convívio, de qualquer área. Conta a entrevista com data marcada ou já marcada como feita. */
     const marcada = v => !!(v && (v.data || v.ok));
     const agend = e => { const et=e.etapas||{}; const av=[et.ent1,et.ent2,(et.ent3||{}).usar?et.ent3:null].filter(marcada);
-      return { psi:av.some(v=>(v.area||"")!=="social"), social:av.some(v=>(v.area||"")!=="psi"), conv:marcada(et.entConv) || ((et.entFam||{}).usar && marcada(et.entFam)) }; };
+      return { psi:av.some(v=>["","psi"].includes(v.area||"")), social:av.some(v=>["","social"].includes(v.area||"")), conv:marcada(et.entConv) || ((et.entFam||{}).usar && marcada(et.entFam)) }; };
     const mTipo=/^(falta|tem)-(psi|social|conv)$/.exec(st);
     if(mTipo) exs=exs.filter(e=>agend(e)[mTipo[2]]===(mTipo[1]==="tem"));
     if(this.dashPrazoFiltro) exs=exs.filter(e=>this.prazoInfo(e).cls===this.dashPrazoFiltro);
